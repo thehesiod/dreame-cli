@@ -16,6 +16,7 @@ import math
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -169,6 +170,31 @@ def sync(device: DreameDevice) -> dict[str, int]:
     db.commit()
     return {"added": added, "decoded": decoded, "logs_unavailable": unavailable, "photos": photo_count,
             "photos_unavailable": photos_missing, "stored": len(known)}
+
+
+def last_cleaned(did: str, map_id: int, room_id: int) -> dict[str, Any]:
+    """The latest stored run that cleaned this room (>= ROOM_CLEANED of it driven over), plus the latest run that
+    covered it at all, in case that one fell short (blocked door, stopped early)."""
+    db = connect()
+    rows = db.execute(
+        "SELECT r.started, r.minutes, r.completed, c.covered * 1.0 / c.pixels FROM room_coverage c "
+        "JOIN runs r ON r.did = c.did AND r.started = c.started "
+        "WHERE c.did = ? AND r.map_id = ? AND c.room_id = ? AND c.pixels > 0 ORDER BY r.started DESC",
+        (did, map_id, room_id),
+    ).fetchall()
+
+    def run(row: tuple | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        started, minutes, completed, share = row
+        return {"started": datetime.fromtimestamp(started).astimezone().isoformat(timespec="minutes"),
+                "run_minutes": minutes, "run_completed": bool(completed), "room_covered_pct": round(100 * share)}
+
+    return {
+        "last_cleaned": run(next((r for r in rows if r[3] >= ROOM_CLEANED), None)),
+        "last_visited": run(next((r for r in rows if r[3] > 0), None)),
+        "stored_runs_on_map": len(rows),
+    }
 
 
 # ---- report ----

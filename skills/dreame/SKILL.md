@@ -35,15 +35,26 @@ in the map list. Un-renamed rooms show the app's English label ("Master Bedroom"
 
 `dreame-mcp` (or `python -m dreame_cli.mcp_server`) serves over stdio, with the CLI's keyring login:
 - Read: list_vacuums, get_status, list_rooms, list_schedules, get_settings, get_floors, get_cleaning_order,
-  get_history_report (also stores new runs in the local history DB) and get_properties.
-- Control (`control.py`): start_cleaning (2.1; also resumes a paused run), stop_cleaning (4.2; ends the run, robot
-  stays put), return_to_dock (3.1). Each one is skipped when the robot is already in that state, otherwise sent, then
-  confirmed by reading status back for up to 30 s. A failure returns a readable error (no match / refused /
-  unconfirmed). Verified: start resumes a paused run; return_to_dock brings an off-dock robot home; the
-  no-op paths. stop_cleaning hasn't been sent to a moving robot yet.
+  get_history_report and last_cleaned (both store new runs in the local history DB first) and get_properties.
+- last_cleaned(device, room, map?): latest stored run that drove over >= 25% of the room, plus the latest that touched
+  it at all (a room behind a usually-closed door can be months stale while still being touched each run).
+- Control (`control.py`): start_cleaning (2.1; also resumes a paused run), pause_cleaning (2.2), stop_cleaning (4.2;
+  ends the run, robot stays put), return_to_dock (3.1). Each one is skipped when the robot is already in that state,
+  otherwise sent, then confirmed by reading status back for up to 30 s. A failure returns a readable error (no match /
+  refused / unconfirmed). Verified: start resumes a paused run; return_to_dock brings an off-dock robot home; the
+  no-op paths. pause and stop haven't been sent to a moving robot yet.
+- clean_rooms(device, rooms): payload built by Tasshack's own `clean_segment` on the headless device with its action
+  call captured: action 4.1, `[{"piid":1,"value":18},{"piid":10,"value":"{\"selects\":[[room,passes,suction,water,
+  order]]}"}]`, suction/water = the robot's current values. Both models get order 1 for every room (Tasshack: other
+  values break gen-5 devices), so the robot picks the order. Verified on the L40 with two rooms: it cleaned the
+  first, skipped the second (door closed; the run log records `BLOCKED_BY_DOOR`) and docked. Order vs. the map's
+  order is still unverified.
 - "On the dock" = state returning/charging/... OR the charging prop (3.2) is charging / charging_completed /
   return_to_charge: a charged robot on its dock can report state idle.
-- No room cleaning, settings, schedule or map tools: those go through the CLI below.
+- No settings, schedule or map tools: those go through the CLI below.
+- Install on Windows: python-miio needs `netifaces` (sdist only, needs a C compiler); pyproject uses netifaces-plus
+  on win32 plus a uv override dropping netifaces there. `uv sync` can't replace `.venv\Scripts\dreame.exe` while a
+  `dreame` process (e.g. a status watcher) is running — wait for it to exit.
 
 ## Safety rules
 

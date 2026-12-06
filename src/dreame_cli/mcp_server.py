@@ -177,6 +177,46 @@ def start_cleaning(device: str) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=CONTROL)
+def pause_cleaning(device: str) -> dict[str, Any]:
+    """Pause the current run where the robot is (start_cleaning resumes it). Does nothing if it's already paused.
+    Waits for the robot to report it's paused."""
+    return _control(device, "pause")
+
+
+@mcp.tool(annotations=CONTROL)
+def clean_rooms(device: str, rooms: list[str]) -> dict[str, Any]:
+    """Clean only these rooms of the robot's current map (names as in list_rooms, case-insensitive, or ids), one
+    pass with the robot's current suction/mop settings. These models take no per-request order (every room is sent
+    as order 1), so the robot chooses the order; don't promise "X then Y". A room behind a closed door is skipped
+    (the run history records it as BLOCKED_BY_DOOR). Replaces any run in progress. Waits for the robot to report it
+    started."""
+    with _lock:
+        try:
+            ((name, dev),) = _vacuums(DreameCloud.from_keyring(), device).items()
+            return control.clean_rooms(name, dev, rooms)
+        except (ValueError, CloudError, control.CommandUnconfirmed) as ex:
+            raise ToolError(str(ex)) from ex
+
+
+@mcp.tool(annotations=READ_ONLY)
+def last_cleaned(device: str, room: str, map: str | None = None) -> dict[str, Any]:
+    """When a room was last cleaned (a run drove over at least 25% of it) and last visited at all, from the local run
+    history (stores new runs from the cloud first; history reaches back ~5 months). `map` defaults to the current
+    map; room names differ between maps (e.g. Downstairs / Upstairs)."""
+    with _lock:
+        try:
+            dev = _pick(DreameCloud.from_keyring(), device)
+            saved = maps.find_map(maps.fetch(dev), map)
+            target = saved.resolve(room)
+        except ValueError as ex:
+            raise ToolError(str(ex)) from ex
+        history.sync(dev)
+        return {"robot": dev.model, "map": saved.name, "room": target.name} | history.last_cleaned(
+            dev.did, saved.map_id, target.id
+        )
+
+
+@mcp.tool(annotations=CONTROL)
 def stop_cleaning(device: str) -> dict[str, Any]:
     """End the current run; the robot stays where it is (use return_to_dock to send it home). Does nothing if no run
     is active. Waits for the robot to report the run ended."""

@@ -18,7 +18,14 @@ dependencies = [
     "python-miio",
     "requests",
     "tenacity>=9.2.1",
+    # python-miio needs `netifaces`, which ships only an sdist (needs a C compiler on Windows). netifaces-plus is a
+    # maintained fork with Windows wheels that installs the same `netifaces` module; the override below drops the
+    # original there.
+    "netifaces-plus; sys_platform == 'win32'",
 ]
+
+[tool.uv]
+override-dependencies = ["netifaces; sys_platform != 'win32'"]
 
 [project.scripts]
 dreame = "dreame_cli.cli:main"

@@ -28,8 +28,9 @@ uv run dreame schedule list --device L40
 ## MCP server
 
 `uv run --project <path> dreame-mcp` serves tools over stdio: reads (status, rooms, schedules, settings, floors,
-cleaning order, history report, raw property reads) plus start_cleaning, stop_cleaning and return_to_dock, each
-confirmed by reading the robot's status back. It has no tools that change settings, schedules or maps.
+cleaning order, history report, last_cleaned, raw property reads) plus start_cleaning, pause_cleaning,
+stop_cleaning, return_to_dock and clean_rooms, each confirmed by reading the robot's status back. It has no tools
+that change settings, schedules or maps.
 
 ## License
 

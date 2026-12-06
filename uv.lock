@@ -2,6 +2,9 @@ version = 1
 revision = 3
 requires-python = "==3.13.*"
 
+[manifest]
+overrides = [{ name = "netifaces", marker = "sys_platform != 'win32'" }]
+
 [[package]]
 name = "android-backup"
 version = "0.2.0"
@@ -236,6 +239,7 @@ dependencies = [
     { name = "keyring" },
     { name = "mcp" },
     { name = "mini-racer" },
+    { name = "netifaces-plus", marker = "sys_platform == 'win32'" },
     { name = "numpy" },
     { name = "paho-mqtt" },
     { name = "pillow" },
@@ -253,6 +257,7 @@ requires-dist = [
     { name = "keyring" },
     { name = "mcp", specifier = ">=2.3" },
     { name = "mini-racer" },
+    { name = "netifaces-plus", marker = "sys_platform == 'win32'" },
     { name = "numpy" },
     { name = "paho-mqtt" },
     { name = "pillow" },
@@ -496,6 +501,17 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/a6/91/86a6eac449ddfae239e93ffc1918cf33fd9bab35c04d1e963b311e347a73/netifaces-0.11.0.tar.gz", hash = "sha256:043a79146eb2907edf439899f262b3dfe41717d34124298ed281139a8b93ca32", size = 30106, upload-time = "2021-05-31T08:33:02.506Z" }
 
 [[package]]
+name = "netifaces-plus"
+version = "0.12.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/7e/58/23cda686e1b5cd4a13948ff257558f49723d9c12e9a14f53df4c10a9bbdd/netifaces_plus-0.12.5.tar.gz", hash = "sha256:6428bd7d4323556efd4b0ec6b315221875812f8cf2b69501c6fda7a09eb79528", size = 30882, upload-time = "2025-11-01T23:03:20.322Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a9/e0/ffe14a207de1260ba1a7bb4c933ef53beb497b6a23af0a2e54637f7c459b/netifaces_plus-0.12.5-cp313-cp313-win32.whl", hash = "sha256:302f6abcf5ea29875c8df9795a8a0c0d263246126625fb83a339fb5024a145f7", size = 16728, upload-time = "2025-11-01T23:02:49.706Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/cd/75eb76699eba62304fd22c673a0f5145cf2e881d3b74920a16e7c05647ac/netifaces_plus-0.12.5-cp313-cp313-win_amd64.whl", hash = "sha256:ee3287ddbf73221cd4310a7a087f22e4c8c134c4d22bec9d4a65aa75f970eb8f", size = 17589, upload-time = "2025-11-01T23:02:50.746Z" },
+    { url = "https://files.pythonhosted.org/packages/26/bf/ee74315c0ec0c8ac2740b2e3e081279e947cfd377fcc3263209171995ca1/netifaces_plus-0.12.5-cp313-cp313-win_arm64.whl", hash = "sha256:1574b847e69e6a8b40e384c4d37d010201bd792f92204225b954daa7a4b98616", size = 16277, upload-time = "2025-11-01T23:02:51.456Z" },
+]
+
+[[package]]
 name = "numpy"
 version = "2.5.5"
 source = { registry = "https://pypi.org/simple" }
@@ -677,7 +693,7 @@ dependencies = [
     { name = "cryptography" },
     { name = "defusedxml" },
     { name = "micloud" },
-    { name = "netifaces" },
+    { name = "netifaces", marker = "sys_platform != 'win32'" },
     { name = "pytz" },
     { name = "pyyaml" },
     { name = "tqdm" },
