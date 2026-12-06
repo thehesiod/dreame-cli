@@ -31,12 +31,19 @@ Map IDs are the decoded `map_id` (e.g. 1 and 6, or 18 and 36), not the position
 in the map list. Un-renamed rooms show the app's English label ("Master Bedroom", "Dining Room"); Tasshack's labels
 ("Primary Bedroom", "Dining Hall") are accepted as aliases.
 
-## MCP server (read-only)
+## MCP server
 
-`dreame-mcp` (or `python -m dreame_cli.mcp_server`) serves the read side over stdio, with the CLI's keyring login:
-list_vacuums, get_status, list_rooms, list_schedules, get_settings, get_floors, get_cleaning_order,
-get_history_report (also stores new runs in the local history DB) and get_properties. It has no write tools; every
-change goes through the CLI below.
+`dreame-mcp` (or `python -m dreame_cli.mcp_server`) serves over stdio, with the CLI's keyring login:
+- Read: list_vacuums, get_status, list_rooms, list_schedules, get_settings, get_floors, get_cleaning_order,
+  get_history_report (also stores new runs in the local history DB) and get_properties.
+- Control (`control.py`): start_cleaning (2.1; also resumes a paused run), stop_cleaning (4.2; ends the run, robot
+  stays put), return_to_dock (3.1). Each one is skipped when the robot is already in that state, otherwise sent, then
+  confirmed by reading status back for up to 30 s. A failure returns a readable error (no match / refused /
+  unconfirmed). Verified: start resumes a paused run; return_to_dock brings an off-dock robot home; the
+  no-op paths. stop_cleaning hasn't been sent to a moving robot yet.
+- "On the dock" = state returning/charging/... OR the charging prop (3.2) is charging / charging_completed /
+  return_to_charge: a charged robot on its dock can report state idle.
+- No room cleaning, settings, schedule or map tools: those go through the CLI below.
 
 ## Safety rules
 

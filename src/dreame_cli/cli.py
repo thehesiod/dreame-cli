@@ -52,7 +52,8 @@ def _pick(cloud: DreameCloud, selector: str | None) -> DreameDevice:
         devices = [d for d in devices if str(d["did"]) == selector or sel in _device_label(d).lower()]
     if len(devices) != 1:
         names = [f"{_device_label(d)} ({d['did']})" for d in devices]
-        raise SystemExit(f"--device must match exactly one vacuum; matched {len(devices)}: {names}")
+        # ValueError, not SystemExit: the MCP server shares this, and SystemExit in its worker thread hangs the call.
+        raise ValueError(f"--device must match exactly one vacuum; matched {len(devices)}: {names}")
 
     return cloud.device(devices[0]["did"])
 
@@ -541,7 +542,7 @@ def cmd_settings_compare(args: argparse.Namespace) -> None:
 def _pick_record(vacuums: list[dict[str, Any]], selector: str) -> dict[str, Any]:
     sel = selector.lower()
     if len(matches := [d for d in vacuums if str(d["did"]) == selector or sel in _device_label(d).lower()]) != 1:
-        raise SystemExit(f"--device {selector!r} matched {len(matches)} vacuums")
+        raise ValueError(f"--device {selector!r} matched {len(matches)} vacuums")
 
     return matches[0]
 

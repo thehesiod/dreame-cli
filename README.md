@@ -1,6 +1,6 @@
 # dreame-cli
 
-CLI and read-only MCP server for Dreame robot vacuums on the DreameHome cloud, built on the protocol package of
+CLI and MCP server for Dreame robot vacuums on the DreameHome cloud, built on the protocol package of
 [Tasshack/dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) (git submodule, pinned tag). Verified on the
 L40 Ultra and L10s Pro Ultra Heat. Adds what the Home Assistant integration lacks: schedule editing (decoded wire
 format), room order/floor/rename/split, run-history coverage reports and a settings reverse-engineering loop.
@@ -27,8 +27,9 @@ uv run dreame schedule list --device L40
 
 ## MCP server
 
-`uv run --project <path> dreame-mcp` serves read-only tools over stdio (status, rooms, schedules, settings, floors,
-cleaning order, history report, raw property reads). It has no tools that move a robot or change anything.
+`uv run --project <path> dreame-mcp` serves tools over stdio: reads (status, rooms, schedules, settings, floors,
+cleaning order, history report, raw property reads) plus start_cleaning, stop_cleaning and return_to_dock, each
+confirmed by reading the robot's status back. It has no tools that change settings, schedules or maps.
 
 ## License
 
