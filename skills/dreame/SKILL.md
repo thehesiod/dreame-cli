@@ -92,6 +92,12 @@ dreame live --device L10s [--photos] [--png]    # run in progress: fresh full fr
 - Live photos go to `~\.dreame-cli\photos\<did>\live\`; history sync keeps each run's photos in
   `~\.dreame-cli\photos\<did>\<run start>\` (photos expire from the cloud sooner than route logs).
 - A jam can sit for hours if only the run end is checked — use `--alert`.
+- Don't pipe the watcher through `tee`: the pipe's exit code (0) hides the alert's code 3. Redirect to a log instead.
+- The stall alert also fires near the end of a run: progress sits at ~95% for 10+ min while the robot does its edge
+  and re-mop passes. Check `dreame live` (is position moving, any route flags?) before calling it stuck.
+- Do Not Disturb: a robot that returns to charge mid-run just before DND starts sits `paused` all night. When DND
+  ends the L40 resumed on its own, but the L10s washed and then stayed `auto_cleaning_paused` (no error) — check for
+  this in the morning and resume it if the user wants (action 2.1).
 
 ## Cleaning order
 
@@ -204,6 +210,9 @@ dreame rename --device L10s "Room 11=Study" "Room 5=type:bathroom" --apply
 - Current map only. Payload (as Tasshack's set_segment_name): action 6.2, piid 4 = `{"nsr": {id: {name(base64)|type,
   index[, roomID]}}, "mapid": <LIVE map id>}`. The live map id can differ from the saved one (e.g. live 3, saved 36);
   `maps.live_map` reads it from the cloud-cached 6.3 object.
+- A room has a type OR a custom name, not both: a custom name stores type 0 (generic icon), and setting a type
+  replaces the name with the type's label. `"3=type:bathroom" "3=Ensuite"` ends as type 0 — pick one.
+  Prefer the type for bathrooms (icon + the robot's room-type behaviour); verify with `rooms` (type 6 = bathroom).
 - Several renames go in one command: the live map is fetched once and changes are applied to that copy in turn
   (re-fetching between them gave two bathrooms index 0). The read-back also fails on duplicate room names.
 
