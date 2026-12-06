@@ -148,7 +148,7 @@ def _decoded(device: DreameDevice) -> tuple[dict[str, Any], list[tuple[dict[str,
     out = []
     for entry in info["mapstr"]:
         if not entry.get("map"):
-            # Some accounts store the blob as a separate object ("rismobj"); not seen on Alex's robots yet.
+            # Some accounts store the blob as a separate object ("rismobj"); not seen on the verified models yet.
             raise ValueError(f"map {entry.get('name')!r} has no inline data (keys: {sorted(entry)})")
 
         data = DreameVacuumMapDecoder.decode_saved_map(entry["map"], 1, int(entry.get("angle") or 0), key)
