@@ -97,7 +97,7 @@ Useful property IDs (from Tasshack's mapping; values verified on the L40):
 
 ```bash
 dreame status                                   # every vacuum: state/task/progress/area/minutes/battery, readable
-dreame status --watch --until-done --interval 60  # a line per change; exits when every running task finishes
+dreame status --watch --until-done --interval 60  # a line per change; exits once every robot is idle (at once if none is cleaning)
 dreame status --watch --until-done --alert      # ALSO exits (code 3) on an alert -> run it in the background so
                                                 # its exit wakes you; restart it after handling the alert
 dreame live --device L10s [--photos] [--png]    # run in progress: fresh full frame, room/position, route so far,
@@ -162,8 +162,9 @@ dreame action --device L10s 4.2                 # stop;  3.1 = return to dock;  
   wait until 6.3's updateDate changes (~5 s), then `maps.live_map` — 2,783 points = the whole run, as the app shows.
   The cloud keeps no 6.1 frame history for DreameHome (Tasshack gets P-frames over MQTT).
 - Obstacle photos: each obstacle has file_name, object_id, key. Cloud path (worked on L10s): object
-  `f"{file_name}-{object_id}"` → `proto.get_file_url(obj)` (non-interim) → `proto.get_file` → base64 → take the part
-  after the first ',' → AES-ECB with key = bytes.fromhex(md5(obstacle.key)) → PKCS7 unpad → JPEG. (Models with
+  `f"{file_name}-{object_id}"` → `proto.get_file_url(obj)` (non-interim) → `proto.get_file` = raw ciphertext (Tasshack's
+  base64 encode → after first ',' → decode is a no-op) → AES-ECB with key = bytes.fromhex(md5(obstacle.key)) → PKCS7
+  unpad → JPEG. A photo that fails to decrypt is counted unavailable, not fatal. (Models with
   local_storage instead use action 14.1 RSA key exchange + AES-CBC.)
 - Small flat items can go under the robot without a camera detection, so a brush error may be the only signal.
 - Battery: robots return to charge at ~15% (capability.min_battery); the battery keeps draining during mop washes.
@@ -203,7 +204,8 @@ dreame history report --device L10s --map Downstairs --recent 6
 - Run it daily, e.g. a Windows scheduled task (StartWhenAvailable) with pythonw.exe from the venv:
   `-m dreame_cli --log ~\.dreame-cli\sync.log history sync`. `--log FILE` is global and needed under pythonw.
 - Cloud keeps run logs ~5 months, so daily sync is ample; runs whose
-  log expired are stored without a route (`decoded=0`, counted as logs_unavailable).
+  log failed to download are stored without a route (`decoded=0`, counted as logs_unavailable) and retried on later
+  syncs while the cloud still lists the run (counted as logs_recovered once it decodes).
 - Report sections, in priority order: rooms_not_cleaned (a room driven over <25% in most stored runs), regressions
   (spots usually covered but missed in ≥75% of recent runs, with nearby obstacle types), recurring_obstacles (same
   ~0.6 m spot in ≥2 runs; movable types — shoes, power strips, fabric, socks, toys, paper… — first, generic

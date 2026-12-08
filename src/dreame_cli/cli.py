@@ -9,6 +9,7 @@ import logging
 import re
 import sys
 import time
+from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,13 @@ def _safe_filename(text: str) -> str:
 
 def _device_label(d: dict[str, Any]) -> str:
     return d.get("customName") or d.get("deviceInfo", {}).get("displayName") or d["model"]
+
+
+def _labels(records: list[dict[str, Any]]) -> dict[str, str]:
+    """did -> display name. Names need not be unique (same-model defaults, custom names), so a shared name gets the
+    did appended: devices are keyed by did, and outputs keyed by these labels can't drop a robot."""
+    counts = Counter(_device_label(d) for d in records)
+    return {d["did"]: _device_label(d) + (f" ({d['did']})" if counts[_device_label(d)] > 1 else "") for d in records}
 
 
 def _pick(cloud: DreameCloud, selector: str | None) -> DreameDevice:
@@ -335,6 +343,12 @@ def _confirm_names(dev: DreameDevice, map_id: int, targets: dict[int, str]) -> d
     return {i: rooms[i].name for i in targets}
 
 
+def _require_docked(dev: DreameDevice) -> None:
+    """Map edits need the robot idle on its dock (a finished task alone also matches a robot stopped mid-room)."""
+    if not (state := status.read("robot", dev)).docked:
+        raise SystemExit(f"robot isn't docked ({state.values['state']}, {state.values['task']}, {state.values['charging']}); dock it first")
+
+
 def cmd_split(args: argparse.Namespace) -> None:
     """Split a room on the current map along a line (map mm). Preview by default; --apply needs the robot docked."""
     dev = _pick(DreameCloud.from_keyring(), args.device)
@@ -349,8 +363,7 @@ def cmd_split(args: argparse.Namespace) -> None:
         print("preview only - re-run with --apply (robot must be docked)", file=sys.stderr)
         return
 
-    if (state := status.read("robot", dev)).values["task"] != "completed":
-        raise SystemExit(f"robot is busy ({state.values['state']}); dock it first")
+    _require_docked(dev)
     new_ids = maps.split_room(dev, saved, room.id, line)
     rooms = {r.id: r.name for r in maps.find_map(maps.fetch(dev), str(saved.map_id)).rooms}
     _out(preview | {"applied": True, "new_rooms": {i: rooms[i] for i in new_ids}, "rooms_now": rooms})
@@ -386,8 +399,7 @@ def cmd_floor(args: argparse.Namespace) -> None:
             print("preview only - re-run with --apply (robot must be docked)", file=sys.stderr)
         return
 
-    if (state := status.read("robot", dev)).values["task"] != "completed":
-        raise SystemExit(f"robot is busy ({state.values['state']}); dock it first")
+    _require_docked(dev)
     stored = maps.set_floors(dev, saved, changes)
     _out(report | {"applied": True, "floors_now": {names.get(r, r): label(e) for r, e in sorted(stored.items())}})
 
@@ -414,8 +426,7 @@ def cmd_order(args: argparse.Namespace) -> None:
         print("preview only - re-run with --apply to write (robot must be docked, map must be current)", file=sys.stderr)
         return
 
-    if (state := status.read("robot", dev)).values["task"] != "completed":
-        raise SystemExit(f"robot is busy ({state.values['state']}); dock it first")
+    _require_docked(dev)
     v2 = saved.version > 1 or settings.headless(dev).capability.cleaning_sequence_v2
     stored = maps.write_order(dev, saved, proposed, v2)
     _out(report | {"applied": True, "confirmed_order": names(stored)})
@@ -433,41 +444,49 @@ def cmd_settings(args: argparse.Namespace) -> None:
 
 
 def cmd_status(args: argparse.Namespace) -> None:
-    """One-shot JSON, or --watch: print a line per change; with --until-done, exit once every robot that was
-    cleaning has finished its task."""
+    """One-shot JSON, or --watch: print a line per change; with --until-done, exit after a polling pass in which every
+    selected robot is idle (right away if none is cleaning)."""
     cloud = DreameCloud.from_keyring()
     vacuums = [d for d in cloud.devices() if ".vacuum." in d["model"]]
     if args.device:
         vacuums = [_pick_record(vacuums, sel) for sel in args.device]
-    devices = {_device_label(d): cloud.device(d["did"]) for d in vacuums}
+    labels = _labels(vacuums)
+    devices = {d["did"]: cloud.device(d["did"]) for d in vacuums}
     if not args.watch:
-        _out({name: status.read(name, dev).values for name, dev in devices.items()})
+        _out({labels[did]: status.read(labels[did], dev).values for did, dev in devices.items()})
         return
 
     last: dict[str, str] = {}
     was_running: set[str] = set()
+    idle: set[str] = set()  # dids whose latest read in this pass shows no task running
     alerter = status.Alerter(args.stall_minutes, args.route_check_minutes) if args.alert else None
     while True:
-        for name, dev in devices.items():
+        idle.clear()
+        for did, dev in devices.items():
+            name = labels[did]
             try:
                 snap = status.read(name, dev)
             except CloudError as ex:  # the L40's live reads time out now and then; report, keep watching
                 print(f"[{time.strftime('%H:%M:%S')}] {name}: read failed ({ex})", flush=True)
                 continue
-            if (line := snap.line()) != last.get(name):
+            if (line := snap.line()) != last.get(did):
                 print(f"[{time.strftime('%H:%M:%S')}] {line}", flush=True)
-                last[name] = line
+                last[did] = line
             if alerter and (alerts := alerter.check(snap, dev, time.time())):
                 for alert in alerts:
                     print(f"[{time.strftime('%H:%M:%S')}] ALERT {alert}", flush=True)
                 raise SystemExit(3)  # exit so whoever runs the watch (a background task) is woken now
             if not snap.done:
-                was_running.add(name)
-            elif name in was_running:
-                was_running.discard(name)
+                was_running.add(did)
+                continue
+            idle.add(did)
+            if did in was_running:
+                was_running.discard(did)
                 print(f"[{time.strftime('%H:%M:%S')}] {name}: FINISHED", flush=True)
-                if args.until_done and not was_running:
-                    return
+        # after a full pass, so robots that were idle from the start count too; a failed read isn't idle
+        if args.until_done and idle == devices.keys():
+            return
+
         time.sleep(args.interval)
 
 
@@ -476,7 +495,8 @@ def cmd_history_sync(args: argparse.Namespace) -> None:
     vacuums = [d for d in cloud.devices() if ".vacuum." in d["model"]]
     if args.device:
         vacuums = [_pick_record(vacuums, sel) for sel in args.device]
-    _out({"db": str(history.DB_PATH)} | {_device_label(d): history.sync(cloud.device(d["did"])) for d in vacuums})
+    labels = _labels(vacuums)
+    _out({"db": str(history.DB_PATH)} | {labels[d["did"]]: history.sync(cloud.device(d["did"])) for d in vacuums})
 
 
 def cmd_history_report(args: argparse.Namespace) -> None:
@@ -527,8 +547,9 @@ def cmd_settings_compare(args: argparse.Namespace) -> None:
     vacuums = [d for d in cloud.devices() if ".vacuum." in d["model"]]
     if args.device:
         vacuums = [_pick_record(vacuums, sel) for sel in args.device]
+    labels = _labels(vacuums)
     records = {
-        _device_label(d): {s.name: settings.public(s) for s in settings.read(cloud.device(d["did"]))[1]}
+        labels[d["did"]]: {s.name: settings.public(s) for s in settings.read(cloud.device(d["did"]))[1]}
         for d in vacuums
     }
     rows = settings.compare(records)
@@ -620,7 +641,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("status", help="cleaning status with readable names; --watch to follow runs")
     s.add_argument("--device", action="append", help="limit to these robots (repeatable); default: all vacuums")
     s.add_argument("--watch", action="store_true", help="print a line whenever a robot's status changes")
-    s.add_argument("--until-done", action="store_true", help="with --watch: exit when all running tasks finish")
+    s.add_argument("--until-done", action="store_true", help="with --watch: exit once every selected robot is idle")
     s.add_argument("--interval", type=float, default=30)
     s.add_argument("--alert", action="store_true",
                    help="with --watch: exit (code 3) on an error, a failed bin empty, a stall or a stuck-looking route")

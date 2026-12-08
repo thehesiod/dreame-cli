@@ -30,7 +30,10 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fi
 from dreame_cli import app_names
 from dreame_cli.cloud import DreameDevice, PropKey
 
-HA_DIR = Path(dreame.__file__).parent.parent  # custom_components/dreame_vacuum
+DREAME_DIR = Path(dreame.__file__).parent
+# HA integration sources discover() parses (const/select/switch/number.py): beside dreame/ in the source tree
+# (custom_components/dreame_vacuum); an installed wheel ships them in dreame/ha_sources/ (see pyproject force-include).
+HA_DIR = DREAME_DIR / "ha_sources" if (DREAME_DIR / "ha_sources").is_dir() else DREAME_DIR.parent
 AUTO_SWITCH = DreameVacuumProperty.AUTO_SWITCH_SETTINGS
 SWITCH_WORDS = {"on": 1, "off": 0, "true": 1, "false": 0, "1": 1, "0": 0}
 SWITCH_OPTIONS = ["off", "on"]
@@ -127,7 +130,7 @@ def _ha_units() -> dict[str, str]:
 
 
 def discover() -> list[SettingDef]:
-    device_src = (HA_DIR / "dreame" / "device.py").read_text(encoding="utf-8")
+    device_src = (DREAME_DIR / "device.py").read_text(encoding="utf-8")
     units = _ha_units()
     defs: dict[str, SettingDef] = {}
     for kind in ("select", "switch", "number"):
@@ -437,7 +440,13 @@ def raw_value(hd: DreameVacuumDevice, setting: Setting, text: str) -> Any:
     if not re.fullmatch(r"-?\d+", text):
         raise ValueError(f"{setting.name} takes an integer")
 
-    return int(text)
+    value = int(text)
+    if setting.range is not None:
+        minimum, maximum = setting.range
+        if (minimum is not None and value < minimum) or (maximum is not None and value > maximum):
+            raise ValueError(f"{setting.name} must be within {minimum}–{maximum} {setting.unit or ''}".rstrip())
+
+    return value
 
 
 def _def(name: str) -> SettingDef:

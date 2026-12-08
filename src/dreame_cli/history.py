@@ -122,17 +122,23 @@ def _coverage(map_data, points: list[tuple[float, float]], room_names: dict[int,
 
 
 def sync(device: DreameDevice) -> dict[str, int]:
-    """Store every run the cloud has that isn't stored yet. Returns counts."""
+    """Store every run the cloud has that isn't stored yet, and retry run logs that failed to download before.
+    Returns counts."""
     db = connect()
-    known = {row[0] for row in db.execute("SELECT started FROM runs WHERE did = ?", (device.did,))}
+    stored = dict(db.execute("SELECT started, decoded FROM runs WHERE did = ?", (device.did,)).fetchall())
+    known = set(stored)
+    missing_log = {started for started, decoded in stored.items() if not decoded}
     room_names = {m.map_id: {r.id: r.name for r in m.rooms} for m in maps.fetch(device)}
     key = maps._map_key(device.model)
-    added = decoded = unavailable = photo_count = photos_missing = 0
+    added = decoded = recovered = unavailable = photo_count = photos_missing = 0
     for h in _records(device):
         started = int(h.date.timestamp())
-        if started in known or not h.status or h.cleaning_time is None:
+        # a stored run without its map is retried while the cloud still lists its run log
+        retry = started in missing_log and bool(h.object_name)
+        if (started in known and not retry) or not h.status or h.cleaning_time is None:
             continue
         known.add(started)
+        missing_log.discard(started)
         md = None
         if h.object_name:
             try:
@@ -141,12 +147,14 @@ def sync(device: DreameDevice) -> dict[str, int]:
                 unavailable += 1
             else:
                 md, _ = DreameVacuumMapDecoder.decode_map(raw, 1, None, key, h.key)
+        if retry and md is None:  # still unavailable (counted above); the stored metadata row stays as it is
+            continue
         points = [(p.x, p.y) for p in (md.path or [])] if md else []
         metrics = _path_metrics(points) if len(points) > 1 else (None, None, None, None)
         map_id = md.saved_map_id if md else None
         blocked = {str(k): [getattr(v[0], "name", v[0])] + list(v[1:]) for k, v in (h.blocked_segments or {}).items()}
         db.execute(
-            "INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (device.did, started, map_id, h.cleaned_area, h.cleaning_time, int(bool(h.completed)),
              getattr(h.task_interrupt_reason, "name", h.task_interrupt_reason), json.dumps(blocked), *metrics, int(md is not None)),
         )
@@ -157,7 +165,7 @@ def sync(device: DreameDevice) -> dict[str, int]:
             for idx, o in (md.obstacles or {}).items():
                 kind = getattr(o.type, "name", str(o.type))
                 try:  # photos are part of the record: keep them locally, the cloud drops them with the run log
-                    photo = str(photos.save(device, o, photos.PHOTO_DIR / device.did / str(started), f"{idx}_{kind}"))
+                    photo = str(photos.save(device, o, str(started), f"{idx}_{kind}"))
                     photo_count += 1
                 except (photos.PhotoUnavailable, CloudError):
                     photo = None
@@ -166,9 +174,12 @@ def sync(device: DreameDevice) -> dict[str, int]:
                            (device.did, started, int(o.x), int(o.y), kind,
                             room_names.get(map_id, {}).get(o.segment_id, o.segment), o.possibility, photo))
             decoded += 1
-        added += 1
+        if retry:
+            recovered += 1
+        else:
+            added += 1
     db.commit()
-    return {"added": added, "decoded": decoded, "logs_unavailable": unavailable, "photos": photo_count,
+    return {"added": added, "decoded": decoded, "logs_recovered": recovered, "logs_unavailable": unavailable, "photos": photo_count,
             "photos_unavailable": photos_missing, "stored": len(known)}
 
 
@@ -322,7 +333,10 @@ def report(did: str, map_id: int, recent: int = 4, baseline: int = 12) -> dict[s
     for *_, b in recent_runs:
         for room_id, info in json.loads(b or "{}").items():
             blocked[(room_id, info[0])] += 1
-    names = {r: n for r, n in db.execute("SELECT DISTINCT room_id, room_name FROM room_coverage WHERE did=?", (did,))}
+    # room ids are per map: only this map's rooms, latest name last so it wins
+    names = {r: n for r, n in db.execute(
+        "SELECT c.room_id, c.room_name FROM room_coverage c JOIN runs r ON r.did = c.did AND r.started = c.started "
+        "WHERE c.did=? AND r.map_id=? ORDER BY r.started", (did, map_id))}
 
     def med(values: list[float]) -> float:
         values = sorted(v for v in values if v is not None)
