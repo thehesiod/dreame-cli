@@ -30,6 +30,7 @@ FIELDS: dict[str, tuple[PropKey, type[IntEnum] | None]] = {
     "area_m2": (PropKey(4, 3), None),
     "progress_pct": (PropKey(4, 63), None),
 }
+DOCKED_CHARGING = {DreameVacuumChargingStatus.CHARGING.name.lower(), DreameVacuumChargingStatus.CHARGING_COMPLETED.name.lower()}
 
 
 @dataclass
@@ -42,6 +43,11 @@ class Snapshot:
         """No task running: Tasshack's task status COMPLETED."""
         return self.values["task"] == DreameVacuumTaskStatus.COMPLETED.name.lower()
 
+    @property
+    def docked(self) -> bool:
+        """No task running and on the dock: a robot stopped mid-room also has a completed task, but isn't charging."""
+        return self.done and self.values["charging"] in DOCKED_CHARGING
+
     def line(self) -> str:
         v = self.values
         err = "" if v["error"] in ("no_error", 0) else f" ERROR={v['error']}"
@@ -53,6 +59,9 @@ class Snapshot:
 
 
 def _name(enum: type[IntEnum], raw: Any) -> Any:
+    if isinstance(raw, dict):  # get_props' {"error": code} for a rejected property: report it as a (hashable) value
+        return f"rejected({raw['error']})"
+
     return enum(raw).name.lower() if raw in enum._value2member_map_ else raw
 
 

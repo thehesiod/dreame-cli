@@ -91,7 +91,7 @@ def report(device: DreameDevice, with_photos: bool = False) -> tuple[LiveReport,
                  "confidence": o.possibility}
         if with_photos:
             try:
-                entry["photo"] = str(photos.save(device, o, photos.PHOTO_DIR / device.did / "live", f"{idx}_{kind}"))
+                entry["photo"] = str(photos.save(device, o, "live", f"{idx}_{kind}"))
             except (photos.PhotoUnavailable, CloudError) as ex:
                 entry["photo"] = f"unavailable: {ex}"
         report_.obstacles.append(entry)

@@ -41,3 +41,11 @@ packages = [
     "src/dreame_cli",
     "vendor/dreame-vacuum/custom_components/dreame_vacuum/dreame",
 ]
+
+[tool.hatch.build.targets.wheel.force-include]
+# settings.discover() parses these HA integration files (siblings of dreame/ in the source tree). A wheel can't put them
+# at the site-packages root (select.py would shadow the stdlib module), so they ship inside dreame/ha_sources/.
+"vendor/dreame-vacuum/custom_components/dreame_vacuum/const.py" = "dreame/ha_sources/const.py"
+"vendor/dreame-vacuum/custom_components/dreame_vacuum/select.py" = "dreame/ha_sources/select.py"
+"vendor/dreame-vacuum/custom_components/dreame_vacuum/switch.py" = "dreame/ha_sources/switch.py"
+"vendor/dreame-vacuum/custom_components/dreame_vacuum/number.py" = "dreame/ha_sources/number.py"
