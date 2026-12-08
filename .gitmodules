@@ -1,0 +1,4 @@
+[submodule "vendor/dreame-vacuum"]
+	path = vendor/dreame-vacuum
+	url = https://github.com/Tasshack/dreame-vacuum
+	ignore = untracked
