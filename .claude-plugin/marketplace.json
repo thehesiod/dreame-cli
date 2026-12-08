@@ -1,0 +1,15 @@
+{
+  "name": "dreame-cli",
+  "description": "Dreame robot vacuum control for Claude Code (skill + MCP server)",
+  "owner": {
+    "name": "Alexander Mohr",
+    "url": "https://github.com/thehesiod"
+  },
+  "plugins": [
+    {
+      "name": "dreame",
+      "source": "./",
+      "description": "Dreame robot vacuum CLI skill and MCP server"
+    }
+  ]
+}

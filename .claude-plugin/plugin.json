@@ -1,0 +1,15 @@
+{
+  "name": "dreame",
+  "version": "0.1.0",
+  "description": "Control and inspect Dreame robot vacuums on the DreameHome cloud: status, start/pause/stop/dock, room cleaning, schedules, settings, rooms, cleaning order and run history.",
+  "author": { "name": "Alexander Mohr", "url": "https://github.com/thehesiod" },
+  "repository": "https://github.com/thehesiod/dreame-cli",
+  "license": "MIT",
+  "keywords": ["dreame", "robot-vacuum", "smart-home", "mcp"],
+  "mcpServers": {
+    "dreame": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--project", "${CLAUDE_PLUGIN_ROOT}", "dreame-mcp"]
+    }
+  }
+}

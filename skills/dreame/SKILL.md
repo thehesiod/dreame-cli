@@ -33,7 +33,8 @@ in the map list. Un-renamed rooms show the app's English label ("Master Bedroom"
 
 ## MCP server
 
-`dreame-mcp` (or `python -m dreame_cli.mcp_server`) serves over stdio, with the CLI's keyring login:
+`dreame-mcp` (or `python -m dreame_cli.mcp_server`) serves over stdio, with the CLI's keyring login. The repo is
+also a Claude Code plugin (`.claude-plugin/`: this skill + the server via `uv run --project ${CLAUDE_PLUGIN_ROOT}`).
 - Read: list_vacuums, get_status, list_rooms, list_schedules, get_settings, get_floors, get_cleaning_order,
   get_history_report and last_cleaned (both store new runs in the local history DB first) and get_properties.
 - last_cleaned(device, room, map?): latest stored run that drove over >= 25% of the room, plus the latest that touched

@@ -25,6 +25,19 @@ uv run dreame status
 uv run dreame schedule list --device L40
 ```
 
+## Claude Code plugin
+
+The repo is also a Claude Code plugin (the `dreame` skill plus the MCP server below). Install it from a clone made
+with `--recurse-submodules`, since the server needs the Tasshack submodule, and log in once first (`uv run dreame
+login`); the plugin uses the same keyring token:
+
+```
+/plugin marketplace add /path/to/dreame-cli
+/plugin install dreame@dreame-cli
+```
+
+The server runs as `uv run --project <plugin dir> dreame-mcp`, so `uv` must be on PATH.
+
 ## MCP server
 
 `uv run --project <path> dreame-mcp` serves tools over stdio: reads (status, rooms, schedules, settings, floors,
