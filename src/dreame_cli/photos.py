@@ -47,10 +47,10 @@ def save(device: DreameDevice, obstacle, run: str, label: str) -> Path:
     """Download one obstacle photo to PHOTO_DIR/<did>/<run>/<label>.jpg. did and label come from the cloud, so every
     component must be a plain name and the result must stay under PHOTO_DIR."""
     if bad := [c for c in (device.did, run, label) if not SAFE_COMPONENT.fullmatch(c)]:
-        raise ValueError(f"unsafe photo path component(s) from cloud data: {bad!r}")
+        raise PhotoUnavailable(f"unsafe photo path component(s) from cloud data: {bad!r}")
     path = (PHOTO_DIR / device.did / run / f"{label}.jpg").resolve()
     if not path.is_relative_to(PHOTO_DIR.resolve()):
-        raise ValueError(f"photo path escapes {PHOTO_DIR}: {path}")
+        raise PhotoUnavailable(f"photo path escapes {PHOTO_DIR}: {path}")
 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(fetch(device, obstacle))

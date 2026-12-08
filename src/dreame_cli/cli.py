@@ -50,7 +50,11 @@ def _labels(records: list[dict[str, Any]]) -> dict[str, str]:
     """did -> display name. Names need not be unique (same-model defaults, custom names), so a shared name gets the
     did appended: devices are keyed by did, and outputs keyed by these labels can't drop a robot."""
     counts = Counter(_device_label(d) for d in records)
-    return {d["did"]: _device_label(d) + (f" ({d['did']})" if counts[_device_label(d)] > 1 else "") for d in records}
+    labels = {d["did"]: _device_label(d) + (f" ({d['did']})" if counts[_device_label(d)] > 1 else "") for d in records}
+    if dupes := [label for label, n in Counter(labels.values()).items() if n > 1]:
+        raise ValueError(f"robot labels still collide after adding the did: {dupes}; rename a robot in the app")
+
+    return labels
 
 
 def _pick(cloud: DreameCloud, selector: str | None) -> DreameDevice:

@@ -59,8 +59,8 @@ class Snapshot:
 
 
 def _name(enum: type[IntEnum], raw: Any) -> Any:
-    if isinstance(raw, dict):  # get_props' {"error": code} for a rejected property: unhashable, keep it as the value
-        return raw
+    if isinstance(raw, dict):  # get_props' {"error": code} for a rejected property: report it as a (hashable) value
+        return f"rejected({raw['error']})"
 
     return enum(raw).name.lower() if raw in enum._value2member_map_ else raw
 
