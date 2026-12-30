@@ -113,6 +113,14 @@ def _entity_descriptions(src: str) -> list[dict[str, Any]]:
     return sorted(entries, key=lambda e: e["line"])
 
 
+def _status_name(hd: DreameVacuumDevice, name: str) -> Any:
+    """Tasshack's readable `<setting>_name`, or None: some of them raise on a model without the capability."""
+    try:
+        return getattr(hd.status, f"{name}_name", None)
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return None
+
+
 def _ha_units() -> dict[str, str]:
     """UNIT_* string constants from the HA integration's const.py (read with ast: it imports Home Assistant)."""
     tree = ast.parse((HA_DIR / "const.py").read_text(encoding="utf-8"))
@@ -292,7 +300,7 @@ def describe(hd: DreameVacuumDevice, d: SettingDef, ns: dict[str, Any]) -> Setti
     else:
         if options and (named := [k for k, v in options.items() if v == raw]):
             value = named[0]
-        elif isinstance(name := getattr(hd.status, f"{d.name}_name", None), str) and name != "unknown":
+        elif isinstance(name := _status_name(hd, d.name), str) and name != "unknown":
             value = name
         else:
             value = raw
